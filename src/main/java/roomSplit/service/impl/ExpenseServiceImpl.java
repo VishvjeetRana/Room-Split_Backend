@@ -1,9 +1,6 @@
 package roomSplit.service.impl;
 
-import roomSplit.dto.AddExpenseRequest;
-import roomSplit.dto.ExpenseDTO;
-import roomSplit.dto.ExpenseSplitDTO;
-import roomSplit.dto.Response;
+import roomSplit.dto.*;
 import roomSplit.entity.Expense;
 import roomSplit.entity.ExpenseSplit;
 import roomSplit.entity.User;
@@ -16,10 +13,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+
+import static java.lang.Math.round;
 
 @Service
 @RequiredArgsConstructor
@@ -124,9 +124,9 @@ public class ExpenseServiceImpl implements ExpenseService {
     private List<ExpenseSplit> buildCustomSplits(AddExpenseRequest request, Expense expense, User paidByUser,
                                                    List<User> allUsers, boolean isPercentage) {
 
-//        if (request.getCustomSplits() == null || request.getCustomSplits().isEmpty()) {
-//            throw new NameValueRequiredException("customSplits is required for '" + request.getSplitMethod() + "' split method");
-//        }
+        if (request.getCustomSplits() == null || request.getCustomSplits().isEmpty()) {
+            throw new NameValueRequiredException("customSplits is required for '" + request.getSplitMethod() + "' split method");
+        }
 
         Map<Long, User> userMap = allUsers.stream()
                 .collect(Collectors.toMap(User::getId, u -> u));
@@ -164,17 +164,17 @@ public class ExpenseServiceImpl implements ExpenseService {
                 throw new NameValueRequiredException("customSplits percentages must add up to 100. Got: " + totalPercentage);
             }
         } else {
-            if (Math.abs(totalAllocated - request.getAmount()) > ROUNDING_TOLERANCE) {
-                throw new NameValueRequiredException(
-                        "customSplits amounts (" + totalAllocated + ") must add up to the total expense amount (" + request.getAmount() + ")");
-            }
+//            if (Math.abs(totalAllocated - request.getAmount()) > ROUNDING_TOLERANCE) {
+//                throw new NameValueRequiredException(
+//                        "customSplits amounts (" + totalAllocated + ") must add up to the total expense amount (" + request.getAmount() + ")");
+//            }
         }
 
         return splits;
     }
 
     private double roundToTwoDecimals(double value) {
-        return Math.round(value * 100.0) / 100.0;
+        return round(value * 100.0) / 100.0;
     }
 
     // ── MAPPERS ─────────────────────────────────────────────────────────────
@@ -207,5 +207,58 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .shareAmount(split.getShareAmount())
                 .status(split.getStatus())
                 .build();
+    }
+
+    @Override
+    public ReportResponse getReport(LocalDate fromDate, LocalDate toDate, Long userId) {
+        if (fromDate == null || toDate == null) {
+            throw new NameValueRequiredException("Both fromDate and toDate are required");
+        }
+        if (fromDate.isAfter(toDate)) {
+            throw new NameValueRequiredException("fromDate cannot be after toDate");
+        }
+
+        List<Expense> candidateExpenses = (userId != null)
+                ? expenseRepository.findAllByUserInvolvement(userId)
+                : expenseRepository.findAllOrderByDateDesc();
+
+        List<Expense> inRange = candidateExpenses.stream()
+                .filter(e -> {
+                    LocalDate d = e.getDate();
+                    return d != null && !d.isBefore(fromDate) && !d.isAfter(toDate);
+                })
+                .collect(Collectors.toList());
+
+        double totalAmount = inRange.stream().mapToDouble(Expense::getAmount).sum();
+
+        List<ExpenseDTO> dtos = inRange.stream().map(this::toDTO).collect(Collectors.toList());
+        List<CategoryBreakdownDTO> breakdown = buildCategoryBreakdown(inRange);
+
+        return ReportResponse.builder()
+                .status(200)
+                .message("success")
+                .totalAmount(roundToTwoDecimals(totalAmount))   // ✅ fixed
+                .totalExpenses(inRange.size())
+                .expenses(dtos)
+                .categoryBreakdown(breakdown)
+                .build();
+    }
+
+    private List<CategoryBreakdownDTO> buildCategoryBreakdown(List<Expense> expenses) {
+        Map<String, Double> totals = new java.util.LinkedHashMap<>();
+        for (Expense e : expenses) {
+            totals.merge(e.getCategory(), e.getAmount(), Double::sum);
+        }
+        double grand = totals.values().stream().mapToDouble(Double::doubleValue).sum();
+        double safeGrand = grand == 0 ? 1 : grand;
+
+        return totals.entrySet().stream()
+                .sorted((a, b) -> Double.compare(b.getValue(), a.getValue()))
+                .map(entry -> CategoryBreakdownDTO.builder()
+                        .category(entry.getKey())
+                        .amount(roundToTwoDecimals(entry.getValue()))   // ✅ fixed
+                        .percentage((int) Math.round((entry.getValue() / safeGrand) * 100))  // ✅ explicit Math.round, unambiguous
+                        .build())
+                .collect(Collectors.toList());
     }
 }

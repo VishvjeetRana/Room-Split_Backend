@@ -7,6 +7,9 @@ import org.springframework.web.bind.annotation.*;
 import roomSplit.dto.AddExpenseRequest;
 import roomSplit.dto.Response;
 import roomSplit.service.ExpenseService;
+import java.time.LocalDate;
+import roomSplit.dto.ReportResponse;
+import org.springframework.format.annotation.DateTimeFormat;
 
 @RestController
 @RequestMapping("/api/expenses")
@@ -23,5 +26,13 @@ public class ExpenseController {
     @GetMapping
     public ResponseEntity<Response> getAllExpenses() {
         return ResponseEntity.ok(expenseService.getAllExpenses());
+    }
+
+    @GetMapping("/report")
+    public ResponseEntity<ReportResponse> getReport(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            @RequestParam(required = false) Long userId) {
+        return ResponseEntity.ok(expenseService.getReport(fromDate, toDate, userId));
     }
 }
