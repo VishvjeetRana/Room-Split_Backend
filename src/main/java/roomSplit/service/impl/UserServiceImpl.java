@@ -3,6 +3,7 @@ package roomSplit.service.impl;
 import roomSplit.dto.LoginRequest;
 import roomSplit.dto.RegisterRequest;
 import roomSplit.dto.Response;
+import roomSplit.dto.UserDTO;
 import roomSplit.entity.User;
 import roomSplit.exceptions.InvalidCredentialsException;
 import roomSplit.exceptions.NotFoundException;
@@ -47,8 +48,8 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Response loginUser(LoginRequest loginRequest) {
-       User user = userRepository.findByPhoneNumber(loginRequest.getMobile())
-               .orElseThrow(()-> new NotFoundException("Mobile not Found"));
+        User user = userRepository.findByPhoneNumber(loginRequest.getMobile())
+                .orElseThrow(() -> new NotFoundException("User not found"));
 
 
         if (!passwordEncoder.matches(loginRequest.getPassword(), user.getPassword())) {
@@ -58,10 +59,17 @@ public class UserServiceImpl implements UserService {
 
         return Response.builder()
                 .status(200)
-                .message("user logged in successfully")
+                .message("Login successful")
                 .token(token)
                 .expirationTime("6 month")
+                .user(UserDTO.builder()
+                        .id(user.getId())
+                        .name(user.getName())
+                        .email(user.getEmail())
+                        .phoneNumber(user.getPhoneNumber())
+                        .build())
                 .build();
+
     }
 
     @Override

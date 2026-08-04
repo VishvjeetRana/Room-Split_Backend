@@ -261,4 +261,17 @@ public class ExpenseServiceImpl implements ExpenseService {
                         .build())
                 .collect(Collectors.toList());
     }
+
+    @Override
+        public Response deleteExpense(Long expenseId) {
+            Expense expense = expenseRepository.findById(expenseId)
+                    .orElseThrow(() -> new NotFoundException("Expense not found with id: " + expenseId));
+
+            expenseRepository.delete(expense);
+
+            return Response.builder()
+                    .status(200)
+                    .message("Expense deleted successfully")
+                    .build();
+          }
 }

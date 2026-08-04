@@ -35,4 +35,11 @@ public class ExpenseController {
             @RequestParam(required = false) Long userId) {
         return ResponseEntity.ok(expenseService.getReport(fromDate, toDate, userId));
     }
+
+    @GetMapping("/Delete")
+    public ResponseEntity<Response> deleteExpenses(
+            @RequestParam(required = true) Long expensesId) {
+        return ResponseEntity.ok(expenseService.deleteExpense (expensesId));
+    }
+
 }

@@ -18,4 +18,6 @@ public interface ExpenseService {
     ReportResponse getReport(java.time.LocalDate fromDate,
                              java.time.LocalDate toDate,Long userId);
 
+    Response deleteExpense (Long id);
+
 }
